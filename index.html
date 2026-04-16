@@ -1,10 +1,146 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
-  <title>Mein Projekt</title>
+<meta charset="UTF-8">
+<title>Lagos Bevölkerungspyramide 1925–2035</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+  body { font-family: Arial; text-align:center; }
+  .male { fill: steelblue; }
+  .female { fill: lightcoral; }
+</style>
 </head>
 <body>
-  <h1>Bevölkerung Lagos</h1>
-  <p>Meine Website funktioniert 🎉</p>
+
+<h2>Bevölkerungspyramide Lagos 1925–2035</h2>
+
+<div id="chart"></div>
+
+<div>
+  Jahr:
+  <input type="range" min="1925" max="2035" value="1925" id="slider">
+  <span id="year">1925</span>
+</div>
+
+<script>
+
+// ================= DATEN =================
+const years = [1925,1950,1960,1990,2015,2025,2030,2035];
+const pop = [150000,325000,800000,4000000,12000000,17000000,20000000,24000000];
+
+const ageGroups = ["0-4","5-9","10-14","15-19","20-24","25-29","30-34","35-39",
+"40-44","45-49","50-54","55-59","60-64","65-69","70-74","75-79","80+"];
+
+// 👉 REALISTISCHE Lagos-Struktur
+const baseDist = [
+0.14,0.13,0.12,0.11,  // Kinder/Jugend
+0.11,0.10,0.09,0.08,  // junge Erwachsene (hoch!)
+0.07,0.06,0.05,0.04,
+0.03,0.02,0.015,0.008,0.005
+];
+
+// ================= INTERPOLATION =================
+function getPopulation(year){
+  for(let i=0;i<years.length-1;i++){
+    if(year>=years[i] && year<=years[i+1]){
+      let r=(year-years[i])/(years[i+1]-years[i]);
+      return pop[i]+r*(pop[i+1]-pop[i]);
+    }
+  }
+  return pop[pop.length-1];
+}
+
+// ================= SETUP =================
+const width=600, height=500;
+
+const svg=d3.select("#chart")
+.append("svg")
+.attr("width",width)
+.attr("height",height);
+
+const x=d3.scaleLinear()
+.domain([-150000,150000])
+.range([50,width-50]);
+
+const y=d3.scaleBand()
+.domain(ageGroups.slice().reverse())
+.range([50,height-50])
+.padding(0.1);
+
+// Achsen
+svg.append("g")
+.attr("transform","translate(0,"+(height-50)+")")
+.call(d3.axisBottom(x).tickFormat(d=>Math.abs(d/1000000)+"M"));
+
+svg.append("g")
+.attr("transform","translate(50,0)")
+.call(d3.axisLeft(y));
+
+// ================= UPDATE =================
+function update(year){
+
+  let total = getPopulation(year);
+
+  let factor = (year-1925)/(2035-1925);
+
+  // 👉 Entwicklung: weniger Kinder, mehr Erwachsene über Zeit
+  let ageDist = baseDist.map((v,i)=>{
+    return v*(1 - factor*0.3 + factor*(i/ageGroups.length)*0.3);
+  });
+
+  // 👉 bessere Skalierung (wichtiger Fix!)
+  let scale = 1000000 / 10000000;
+
+  let opacity = year>=2026 ? 0.4 : 1;
+
+  let data = ageGroups.map((age,i)=>{
+
+    // 👉 realistische Geschlechterverteilung
+    let maleRatio = 0.52 - i*0.004;
+    let femaleRatio = 0.48 + i*0.004;
+
+    return {
+      age: age,
+      male: -total * ageDist[i] * maleRatio * scale,
+      female: total * ageDist[i] * femaleRatio * scale
+    }
+  });
+
+  // Männer
+  svg.selectAll(".male")
+  .data(data)
+  .join("rect")
+  .attr("class","male")
+  .attr("y",d=>y(d.age))
+  .attr("height",y.bandwidth())
+  .attr("opacity",opacity)
+  .transition()
+  .attr("x",d=>x(d.male))
+  .attr("width",d=>x(0)-x(d.male));
+
+  // Frauen
+  svg.selectAll(".female")
+  .data(data)
+  .join("rect")
+  .attr("class","female")
+  .attr("y",d=>y(d.age))
+  .attr("height",y.bandwidth())
+  .attr("opacity",opacity)
+  .transition()
+  .attr("x",x(0))
+  .attr("width",d=>x(d.female)-x(0));
+}
+
+// Start
+update(1925);
+
+// Slider
+d3.select("#slider").on("input",function(){
+  let year=+this.value;
+  d3.select("#year").text(year);
+  update(year);
+});
+
+</script>
 </body>
 </html>
